@@ -56,12 +56,12 @@ HELP = (
     "Ila khtariti titre w ma ktebtich caption, ghansowlek 3la l 3onwan.\n"
     "Mn ba3d kaysowlek 3la <b>source</b>: platform (X, Instagram…) w smiyt l page wla «متداول», "
     "wla «🔥 متداول» direct bla platform "
-    "(katban sghira f jnab l video), w 3la l <b>outro</b> f l akhir.\n"
+    "(katban sghira f jnab l video). L <b>outro</b> katzad dima f l akhir.\n"
     "Mn ba3d l montage: «✏️ Bddel titre» w «🔁» (ghir logo ⇄ logo + titre) bla ma t3awed tsifet l video.\n"
     "Video 9:16 / 4:5: katji ghir version frame; «📱 Version 9dima» ila bghiti l version zoom (w «🖼 Version frame» bach trje3).\n"
     "M3a l video katji <b>cover</b> (JPEG) l Reels.\n"
     "🔗 <b>Link</b>: sifet ghir link d l video (Instagram, TikTok, X, Facebook, YouTube…): "
-    "l bot kaytnzelha, kayktb titre (f l montage) w description (l Instagram) b Gemini, mn ba3d source → outro → montage.\n"
+    "l bot kaytnzelha, kayktb titre (f l montage) w description (l Instagram) b Gemini, mn ba3d source → montage.\n"
     "/cancel: tlghi kolchi: l montage li khddam, li f l queue, w l 3onwan li kantsenna."
 )
 
@@ -82,7 +82,7 @@ class Job:
     cancelled: bool = False
     source: tuple[str, str] | None = None  # (platform, smiyt l page wla «متداول»)
     source_asked: bool = False
-    outro: bool | None = None   # None: mazal ma khtarch
+    outro: bool = True          # outro dima
     zoom: bool = False          # 9:16 / 4:5: True = version 9dima (zoom + panel), b l bouton «📱 Version 9dima»
     url: str | None = None      # video jat b link (yt-dlp)
 
@@ -216,18 +216,11 @@ def category_buttons(job_id: str) -> list:
                 {"text": "Saispress (bla rkn)", "callback_data": f"rk:{job_id}:n"}]])
 
 
-OUTRO_CHOICE = "🎞 Nzid l outro f l akhir?"
-
-
 async def proceed(job: Job) -> None:
-    """Mor ikhtiyar titre: nsowlo 3la source, mn ba3d l outro (mra wa7da l kol video), mn ba3d l queue."""
+    """Mor ikhtiyar titre: nsowlo 3la source, mn ba3d l queue (l outro dima)."""
     if not job.source_asked:
         job.source_asked = True
         await say(job.chat_id, SRC_CHOICE, reply_to=job.msg_id, buttons=source_buttons(job.id))
-    elif job.outro is None:
-        await say(job.chat_id, OUTRO_CHOICE, reply_to=job.msg_id,
-                  buttons=[[{"text": "✅ Ah", "callback_data": f"oy:{job.id}"},
-                            {"text": "❌ La", "callback_data": f"on:{job.id}"}]])
     else:
         await enqueue(job)
 
@@ -413,16 +406,8 @@ async def on_callback(cb: dict) -> None:
                   text=f"📹 Source: <b>{esc(job.source[0])} | {TRENDING}</b>")
         await proceed(job)
         return
-    if data[:3] in ("oy:", "on:"):  # outro: ah / la
-        job = jobs.get(data[3:])
-        if not job or job.queued or job.outro is not None:
-            await api("answerCallbackQuery", callback_query_id=cb["id"], text="Deja khtariti.")
-            return
-        job.outro = data.startswith("oy:")
-        await api("answerCallbackQuery", callback_query_id=cb["id"])
-        await api("editMessageText", chat_id=chat_id, message_id=cb["message"]["message_id"], parse_mode="HTML",
-                  text=f"{OUTRO_CHOICE}\n→ <b>{'✅ Ah' if job.outro else '❌ La'}</b>")
-        await enqueue(job)
+    if data[:3] in ("oy:", "on:"):  # boutons 9dam d l outro (daba dima)
+        await api("answerCallbackQuery", callback_query_id=cb["id"], text="L outro daba dima.")
         return
     if data[:3] in ("fc:", "fb:"):  # 4:5: crop wla cadre (mor tanzil)
         job = jobs.get(data[3:])
@@ -649,7 +634,7 @@ async def write_post(info: dict) -> tuple[str, str | None, str] | None:
 
 
 async def fetch_link(job: Job) -> None:
-    """Link → tanzil → titre (montage) + description (Instagram) b Gemini → source → outro → montage."""
+    """Link → tanzil → titre (montage) + description (Instagram) b Gemini → source → montage."""
     status = await say(job.chat_id, "🔗 Kantnzel l video men l link…", reply_to=job.msg_id)
     try:
         src, info = await asyncio.to_thread(ytdlp_fetch, job.url, WORK / job.id)
@@ -746,7 +731,7 @@ async def process(client: TelegramClient, job: Job) -> None:
         t1 = time.time()
         p = await asyncio.to_thread(montage.montage, job.src, out, job.title, job.category, prog,
                                     bool(job.with_title), frame, job.fill is not False, job.source,
-                                    bool(job.outro))
+                                    job.outro)
         t_mt += time.time() - t1
 
         await edit(job.chat_id, status, f"⬆️ Kansifet l video{tag}…")

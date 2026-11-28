@@ -14,7 +14,7 @@ b animation, **b nefs l qualité**.
    Satr `#rkn` ikhtiyari.
    L bot kaysowlek: **🏷 Ghir logo** wla **📰 Logo + titre**. Ila khtariti titre w ma ktebtich caption, kaysowlek 3la l 3onwan.
    Mn ba3d kaysowlek: **📹 Zid source** wla **Bla source**. Ila zditi: platform (X, Instagram, TikTok, Facebook, YouTube),
-   mn ba3d kteb smiyt l page (`@...`) wla clicki «متداول». Mn ba3d: **🎞 Outro** ah wla la.
+   mn ba3d kteb smiyt l page (`@...`) wla clicki «متداول».
 3. L bot kayban lik l progress (tanzil → montage → irsal), w kayrje3 l video ka Fichier.
 4. **✏️ Bddel titre**: kat3awed l montage b 3onwan jdid bla ma t3awed tsifet l video.
    **🔁 Ghir logo / 🔁 Logo + titre**: kat3awed l montage b l format lakhor.
@@ -23,7 +23,7 @@ b animation, **b nefs l qualité**.
 
 **🔗 Link:** sifet ghir link d l video (Instagram, TikTok, X, Facebook, YouTube…). L bot kaytnzelha (yt-dlp, a7san qualité),
 w Gemini (free tier, Secret `GEMINI_API_KEY`) kayktb mn l post: **titre** (kaydkhel f l montage) w **description** l Instagram
-(message bo7dha, copier direct), w **rkn** men lista d news bot (سياسة، اقتصاد، مجتمع، حوادث، رياضة، دولي، ثقافة، صحة، تعليم، طقس، تكنولوجيا، فن). Mn ba3d: source → outro → montage. Mor l montage: «✏️ Bddel titre» w «🏷 Bddel rkn» (🔴 عاجل, lista d arkan, wla ✍️ Kteb rkn → montage jdid).
+(message bo7dha, copier direct), w **rkn** men lista d news bot (سياسة، اقتصاد، مجتمع، حوادث، رياضة، دولي، ثقافة، صحة، تعليم، طقس، تكنولوجيا، فن). Mn ba3d: source → montage. Mor l montage: «✏️ Bddel titre» w «🏷 Bddel rkn» (🔴 عاجل, lista d arkan, wla ✍️ Kteb rkn → montage jdid).
 Bla key / quota / ma3loumat na9sa: l bot kaygoul w kaysowl 🏷 / 📰 (titre katktbo nta). Models: Variable `GEMINI_MODELS` (ikhtiyari).
 Instagram / YouTube / X ymken ytlbo login men serveurs d GitHub: zid Secret `YTDLP_COOKIES` (contenu d `cookies.txt`, format Netscape).
 
@@ -51,7 +51,7 @@ Instagram / YouTube / X ymken ytlbo login men serveurs d GitHub: zid Secret `YTD
 - **Animation d l logo (~1.4 s, f ga3 l versions):** l 7rf kaytktb men l imin l l issar (7afa mayla rtba b daw dahbi)
   m3a zoom kayrtta7 (1.12 → 1), mn ba3d mrab3at PRESS kaytl3o wa7d b wa7d (pop), w f l akhir lam3a r9i9a 3la l 7rf.
   F frame: l cadre d `#rkn` kaytfta7 men l issar, «#» kaybrez, w l ktaba katkchef.
-- **Outro (ikhtiyari, ~3.4 s, f ga3 l versions):** l video kat7bes f akhir frame, bandat mayliin (dahbi, navy, fond) b motion blur
+- **Outro (dima, ~3.4 s, f ga3 l versions):** l video kat7bes f akhir frame, bandat mayliin (dahbi, navy, fond) b motion blur
   kaygttiwha men l imin; logo jdid (`assets/logo_wide.png`): l khatt ta7ti kaytktb b 7afa dahbiya + streak, snan kaytl3o,
   n9at, PRESS, lam3a; mn ba3d khatt dahbi, «تابعونا لكل جديد», pill `saispress.com` w icons f dwayr. Fond navy b daw, camera
   push-in w grain (`OUTRO_GRAIN`, 0 = bla). L son kaytfada f akhir l video (bla son f l outro). `OUTRO_SITE` bach tbddel l site.
