@@ -18,7 +18,6 @@ b animation, **b nefs l qualité**.
 3. L bot kayban lik l progress (tanzil → montage → irsal), w kayrje3 l video ka Fichier.
 4. **✏️ Bddel titre**: kat3awed l montage b 3onwan jdid bla ma t3awed tsifet l video.
    **🔁 Ghir logo / 🔁 Logo + titre**: kat3awed l montage b l format lakhor.
-   M3a kol video katji **cover** (JPEG 1080×1920 b nefs l design) l Reels: «Edit cover» → mn l galerie.
    Hadchi kaykhdem ghir f nefs l run, ya3ni ~5 sa3at men ba3d l montage.
 
 **🔗 Link:** sifet ghir link d l video (Instagram, TikTok, X, Facebook, YouTube…). L bot kaytnzelha (yt-dlp, a7san qualité),
@@ -42,7 +41,7 @@ Instagram / YouTube / X ymken ytlbo login men serveurs d GitHub: zid Secret `YTD
     (Reels kayakhod cover mn l frame).
 - **Ghir logo:** nefs l frame (logo + `#rkn`) bla titre. Video 9:16: bla panel.
 - **Video 9:16 / 4:5:** version wa7da: 🖼 frame (video full 9:16, logo + `#rkn` l fo9 b dégradé navy, titre l t7t b animation, strock navy r9i9 7wl l ktaba).
-  Bouton «📱 Version 9dima» ta7t l video → l version zoom (panel b animation), w «🖼 Version frame» bach trje3; kol wa7da b cover dyalha. Video 4:5 / 3:4 (machi 9:16): l bot kaysowl mor tanzil: ✂️ Crop (full) wla
+  Bouton «📱 Version 9dima» ta7t l video → l version zoom (panel b animation), w «🖼 Version frame» bach trje3. Video 4:5 / 3:4 (machi 9:16): l bot kaysowl mor tanzil: ✂️ Crop (full) wla
   🖼 B cadre (video 3amra jnab b 3ard kaml, f l wost, fond mdbbel fo9 w ta7t; logo + `#rkn` mhbtin chwiya, titre fo9 l video).
 - **Logo:** l fo9 3la l imin, l video kamla.
 - **Source (ikhtiyari):** sghira f jnab l issar (~35% men l fo9, b7al l medias): icon d l platform l fo9 | smiyt l page

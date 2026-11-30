@@ -59,7 +59,6 @@ HELP = (
     "(katban sghira f jnab l video). L <b>outro</b> katzad dima f l akhir.\n"
     "Mn ba3d l montage: «✏️ Bddel titre» w «🔁» (ghir logo ⇄ logo + titre) bla ma t3awed tsifet l video.\n"
     "Video 9:16 / 4:5: katji ghir version frame; «📱 Version 9dima» ila bghiti l version zoom (w «🖼 Version frame» bach trje3).\n"
-    "M3a l video katji <b>cover</b> (JPEG) l Reels.\n"
     "🔗 <b>Link</b>: sifet ghir link d l video (Instagram, TikTok, X, Facebook, YouTube…): "
     "l bot kaytnzelha, kayktb titre (f l montage) w description (l Instagram) b Gemini, mn ba3d source → montage.\n"
     "/cancel: tlghi kolchi: l montage li khddam, li f l queue, w l 3onwan li kantsenna."
@@ -736,9 +735,6 @@ async def process(client: TelegramClient, job: Job) -> None:
 
         await edit(job.chat_id, status, f"⬆️ Kansifet l video{tag}…")
         thumb = await asyncio.to_thread(montage.thumbnail, out, out.with_suffix(".jpg"), min(1.0, p.duration / 2))
-        cover = await asyncio.to_thread(montage.cover_image, out,
-                                        out.with_name(f"saispress_cover_{job.id}_{vi}.jpg"),
-                                        montage.cover_time(p, bool(job.with_title), frame))
         size_mb = out.stat().st_size / 1024**2
         sizes.append(size_mb)
         W, H, _ = montage.out_size(p, frame)
@@ -754,16 +750,13 @@ async def process(client: TelegramClient, job: Job) -> None:
         if frame is not None:  # 9:16 / 4:5: l version lokhra 3la 7sab l 7aja
             rows.append([Button.inline("📱 Version 9dima" if frame else "🖼 Version frame",
                                        data=f"vz:{job.id}".encode())])
-        sent = await client.send_file(
+        await client.send_file(
             chat, str(out), caption=caption[:1000], parse_mode=None, force_document=True, thumb=str(thumb),
             reply_to=job.msg_id, buttons=rows,
             progress_callback=lambda d, t, tag=tag: asyncio.ensure_future(
                 tick(f"⬆️ Kansifet l video{tag}…", d / t if t else 0)))
-        await client.send_file(chat, str(cover), caption="🖼 Cover (Reels → Edit cover → mn l galerie)",
-                               force_document=True, reply_to=sent.id)
         out.unlink(missing_ok=True)
         thumb.unlink(missing_ok=True)
-        cover.unlink(missing_ok=True)
     done[0] = True
     await api("deleteMessage", chat_id=job.chat_id, message_id=status)
     log.info("[job %s] %s · tanzil %.0fs · montage %.0fs · %s MB", job.id, job.filename, t_dl, t_mt,
