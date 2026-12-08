@@ -77,7 +77,22 @@ jobs:
 
       - name: Run bot
         id: bot
-        run: python bot.py
+        # «The hosted runner lost communication»: l bot/ffmpeg kaybl3o l RAM/CPU w l runner kaymout
+        # (l chaîne kat7bes 7tta GitHub y3ref). Daba:
+        # - oom_score_adj 1000: ila t9adat l RAM, kernel kayqtel ffmpeg/l bot, machi l runner;
+        # - nice 10: l runner kayb9a 3ndo CPU (heartbeat) wakha ffmpeg khddam;
+        # - ila l bot mat (crash / OOM), kaytlanca men jdid f nefs l run (7tta 5 d l mrat).
+        run: |
+          echo 1000 > /proc/self/oom_score_adj
+          end=$(( JOB_START + ${RUN_MINUTES%.*} * 60 - 120 ))
+          for i in 1 2 3 4 5; do
+            nice -n 10 python bot.py && exit 0
+            code=$?
+            if [ "$(date +%s)" -ge "$end" ]; then exit 0; fi
+            echo "::warning::bot mat (code $code), restart $i/5"
+            sleep 10
+          done
+          exit "$code"
         env:
           VIDEO_BOT_TOKEN: ${{ secrets.VIDEO_BOT_TOKEN }}
           TG_API_ID: ${{ secrets.TG_API_ID }}

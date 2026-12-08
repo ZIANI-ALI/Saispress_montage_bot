@@ -39,6 +39,7 @@ ALLOWED = {int(x) for x in re.split(r"[,\s]+", os.environ.get("VIDEO_ALLOWED_IDS
 RUN_MINUTES = float(os.environ.get("RUN_MINUTES", "330"))
 WORK = Path(os.environ.get("WORK_DIR", "work"))
 KEEP_BYTES = 6 * 1024**3  # l originaux li kankhliw bach n3awdo l montage b titre jdid
+MIN_FREE = 5 * 1024**3  # disk 3amer = runner kaymout («lost communication»): nkhliw dima had l blasa khawya
 
 API = f"https://api.telegram.org/bot{TOKEN}"
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")  # free tier: titre + description d l videos d links
@@ -675,7 +676,7 @@ def _free_space() -> None:
                   key=lambda j: j.created)
     total = sum(j.src.stat().st_size for j in done)
     for j in done:
-        if total <= KEEP_BYTES:
+        if total <= KEEP_BYTES and shutil.disk_usage(WORK).free >= MIN_FREE:
             break
         total -= j.src.stat().st_size
         shutil.rmtree(j.src.parent, ignore_errors=True)
