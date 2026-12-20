@@ -60,7 +60,8 @@ HELP = (
     "Mn ba3d l montage: «✏️ Bddel titre» w «🔁» (ghir logo ⇄ logo + titre) bla ma t3awed tsifet l video.\n"
     "Video 9:16 / 4:5: katji ghir version frame; «📱 Version 9dima» ila bghiti l version zoom (w «🖼 Version frame» bach trje3).\n"
     "🔗 <b>Link</b>: sifet ghir link d l video (Instagram, TikTok, X, Facebook, YouTube…): "
-    "l bot kaytnzelha, kayktb titre (f l montage) w description (l Instagram) b Gemini, mn ba3d source → montage.\n"
+    "l bot kaytnzelha, kayktb titre (f l montage) w description (l Instagram) b Gemini, "
+    "mn ba3d kaysowlek 3la l rkn: <b>🤖 Auto</b> (li khtar Gemini) wla <b>🔴 عاجل</b>, mn ba3d source → montage.\n"
     "/cancel: tlghi kolchi: l montage li khddam, li f l queue, w l 3onwan li kantsenna."
 )
 
@@ -84,6 +85,7 @@ class Job:
     outro: bool = True          # outro dima
     zoom: bool = False          # 9:16 / 4:5: True = version 9dima (zoom + panel), b l bouton «📱 Version 9dima»
     url: str | None = None      # video jat b link (yt-dlp)
+    cat_mode: str | None = None  # links: "a" auto (rkn d Gemini) / "u" عاجل; None: mazal ma khtarch
 
 
 class Cancelled(Exception):
@@ -215,9 +217,20 @@ def category_buttons(job_id: str) -> list:
                 {"text": "Saispress (bla rkn)", "callback_data": f"rk:{job_id}:n"}]])
 
 
+CAT_CHOICE = "🏷 L rkn d had l video?"
+URGENT = "عاجل"
+
+
+def cat_mode_buttons(job: Job) -> list:
+    return [[{"text": f"🤖 Auto (#{job.category or 'Saispress'})", "callback_data": f"ra:{job.id}"},
+             {"text": f"🔴 {URGENT}", "callback_data": f"ru:{job.id}"}]]
+
+
 async def proceed(job: Job) -> None:
-    """Mor ikhtiyar titre: nsowlo 3la source, mn ba3d l queue (l outro dima)."""
-    if not job.source_asked:
+    """Mor ikhtiyar titre: links → rkn (auto / عاجل), mn ba3d source, mn ba3d l queue (l outro dima)."""
+    if job.url and job.cat_mode is None:
+        await say(job.chat_id, CAT_CHOICE, reply_to=job.msg_id, buttons=cat_mode_buttons(job))
+    elif not job.source_asked:
         job.source_asked = True
         await say(job.chat_id, SRC_CHOICE, reply_to=job.msg_id, buttons=source_buttons(job.id))
     else:
@@ -363,6 +376,19 @@ async def on_callback(cb: dict) -> None:
         else:
             await proceed(job)
         return
+    if data[:3] in ("ra:", "ru:"):  # links: rkn auto (Gemini) wla عاجل
+        job = jobs.get(data[3:])
+        if not job or job.cat_mode is not None or job.queued:
+            await api("answerCallbackQuery", callback_query_id=cb["id"], text="Deja khtariti.")
+            return
+        job.cat_mode = data[1]
+        if job.cat_mode == "u":
+            job.category = URGENT
+        await api("answerCallbackQuery", callback_query_id=cb["id"])
+        await api("editMessageText", chat_id=chat_id, message_id=cb["message"]["message_id"], parse_mode="HTML",
+                  text=f"{CAT_CHOICE}\n→ <b>{'🔴' if job.cat_mode == 'u' else '🤖'} #{esc(job.category or 'Saispress')}</b>")
+        await proceed(job)
+        return
     if data[:3] in ("sy:", "sn:", "sp:"):  # source: wach, platform, mn ba3d smiya (message) wla متداول
         parts = data.split(":")
         job = jobs.get(parts[1])
@@ -473,7 +499,7 @@ async def on_callback(cb: dict) -> None:
                       text="✍️ Kteb smiyt rkn (b7al <code>#فن</code> wla <code>مغاربة العالم</code>):")
             return
         waiting_cat.pop(chat_id, None)
-        job.category = {"n": None, "u": "عاجل"}.get(parts[2]) if parts[2] in ("n", "u") else CATEGORIES[int(parts[2])]
+        job.category = {"n": None, "u": URGENT}.get(parts[2]) if parts[2] in ("n", "u") else CATEGORIES[int(parts[2])]
         await api("editMessageText", chat_id=chat_id, message_id=cb["message"]["message_id"], parse_mode="HTML",
                   text=f"🏷 Rkn → <b>#{esc(job.category or 'Saispress')}</b>")
         await enqueue(job)
@@ -648,8 +674,8 @@ async def fetch_link(job: Job) -> None:
             job.with_title = True
             await say(job.chat_id, "📝 <b>Description</b> (l Instagram):", reply_to=job.msg_id)
             await api("sendMessage", chat_id=job.chat_id, text=caption)  # bo7dha, bla format: copier direct
-            await say(job.chat_id, f"📰 Titre: <b>{esc(job.title)}</b>\n🏷 Rkn: <b>#{esc(job.category or 'Saispress')}</b>\n"
-                                    "(t9der tbddlhom mor l montage: ✏️ Bddel titre, b <code>#rkn</code> f satr lowel)")
+            await say(job.chat_id, f"📰 Titre: <b>{esc(job.title)}</b>\n"
+                                    "(t9der tbddlo mor l montage: ✏️ Bddel titre)")
             await proceed(job)
         else:  # bla Gemini (key / quota): nefs l flow d video 3adiya
             await say(job.chat_id, "⚠️ Ma 9dertch nktb titre (Gemini). Kteb nta.", reply_to=job.msg_id)
