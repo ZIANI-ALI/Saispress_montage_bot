@@ -633,7 +633,7 @@ async def write_post(info: dict) -> tuple[str, str | None, str] | None:
     for model in GEMINI_MODELS:
         try:  # key f header (machi f URL): ma kayban 7tta f exception / logs
             r = await http.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                                headers={"x-goog-api-key": GEMINI_KEY}, json=body, timeout=60)
+                                headers={"x-goog-api-key": GEMINI_KEY}, json=body, timeout=30)
         except httpx.HTTPError as e:
             log.warning("[gemini] %s: %s", model, type(e).__name__)
             continue
@@ -792,6 +792,16 @@ async def process(client: TelegramClient, job: Job) -> None:
 _chats: dict[int, object] = {}
 
 
+async def warm_outro() -> None:
+    """Outro d l format l ktar (1080×1920, 30 fps) kaytrsem f bdya d l run, bach l montage l lowel ma yt3tlch."""
+    try:
+        t = time.time()
+        await asyncio.to_thread(montage.outro_frames, montage.FW, montage.FH, 30.0)
+        log.info("[outro] wajed (%.0fs)", time.time() - t)
+    except Exception as e:  # ma kayw99efch l bot: l montage ghayrsmo ila 7tajo
+        log.warning("[outro] warm-up fchel: %s", e)
+
+
 async def msg_chat(client: TelegramClient, job: Job):
     """InputPeer d l user (Telethon khasso access_hash; kanjibouh men l message)."""
     if job.chat_id not in _chats:
@@ -843,12 +853,14 @@ async def main() -> None:
     log.info("[start] @%s · %d user · %.0f d9i9a", me["username"] if me else "?", len(ALLOWED),
              (deadline - time.time()) / 60)
     w = asyncio.create_task(worker(client))
+    warm = asyncio.create_task(warm_outro())
     try:
         await poll(deadline)
         # ma kanstqblouch jdid; kansaliw l queue
         await queue.join()
     finally:
         w.cancel()
+        warm.cancel()
         await client.disconnect()
         await http.aclose()
     log.info("[stop] %d job f had run", len(jobs))
