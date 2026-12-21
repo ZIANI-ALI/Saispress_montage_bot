@@ -60,7 +60,7 @@ Instagram / YouTube / X ymken ytlbo login men serveurs d GitHub: zid Secret `YTD
   - Kaybqa `TITLE_SECONDS` (4.2s).
   - Khrja ~0.35s.
 - **Qualité:**
-  - x264 CRF 17 preset slow (visually lossless), nefs l fps.
+  - x264 CRF 17 preset medium (visually lossless), nefs l fps.
   - L son kaytnsakh kif howa.
   - HDR d iPhone kaytbddel l SDR b tone-mapping.
 - **Limite:** 2 GB l video (MTProto).
@@ -85,7 +85,7 @@ Bach t3ref ID dyal chi wa7ed: ysifet message l @userinfobot.
 |---|---|---|
 | `TITLE_SECONDS` | `4.2` | ch7al ybqa l titre kaml |
 | `MONTAGE_CRF` | `17` | qualité (a9el = a7san w fichier kber) |
-| `MONTAGE_PRESET` | `slow` | `medium` = asra3, chwiya kber f l 7ajm |
+| `MONTAGE_PRESET` | `medium` | `slow` = ~35% abta2, ~4% sghar f l 7ajm |
 | `RUN_MINUTES` | `330` | 3omr kol run |
 
 ## Kifach khddam

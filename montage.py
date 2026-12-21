@@ -13,7 +13,7 @@ L animation (b7al l exemple d l brand):
   khrja: l titre kaytkhba men l issar l l imin, mn ba3d l panel w l pill w l khatt.
 L logo kaybqa l video kamla.
 
-Qualité: f l a9al 1080x1920 (nefs l résolution ila l video 9:16 kbira), x264 CRF 17 preset slow, l son kaytnsakh kif howa.
+Qualité: f l a9al 1080x1920 (nefs l résolution ila l video 9:16 kbira), x264 CRF 17 preset medium, l son kaytnsakh kif howa.
 Videowat HDR (iPhone) kaytbddlo l SDR b tone-mapping bach l alwan ma ybhtouch.
 """
 import itertools
@@ -23,7 +23,9 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -43,7 +45,7 @@ PAD_T, PAD_B, LINE_H = 19, 26, 1.12
 MIN_W = 1080  # 3ard l output f l a9al
 
 CRF = os.environ.get("MONTAGE_CRF", "17")
-PRESET = os.environ.get("MONTAGE_PRESET", "slow")
+PRESET = os.environ.get("MONTAGE_PRESET", "medium")
 TITLE_SECONDS = float(os.environ.get("TITLE_SECONDS", "4.2"))  # ch7al ybqa l titre kaml 9bel ma ykhrej
 
 HDR_TRC = {"smpte2084", "arib-std-b67"}
@@ -1513,21 +1515,41 @@ def _outro_key(W: int, H: int, fps: float) -> str:
 
 def outro_frames(W: int, H: int, fps: float) -> Path:
     """Dossier fih o%05d.png d l outro (cache f /tmp: kaytrsem ghir mra l kol (W, H, fps, code))."""
+    with _OUTRO_LOCK:  # warm-up d l bot w montage f nefs l w9t: ma nrsmouch / nms7ouch nefs l dossier
+        return _outro_frames(W, H, fps)
+
+
+_OUTRO_LOCK = threading.Lock()
+
+
+def _outro_frames(W: int, H: int, fps: float) -> Path:
     folder = OUTRO_CACHE / _outro_key(W, H, fps)
     if (folder / "done").exists():
         return folder
     OUTRO_CACHE.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="tmp_", dir=OUTRO_CACHE))
-    o = Outro(W, H)
-    n = math.ceil(OUTRO_SECONDS * fps) + 1
-    for i in range(n):
-        o.render(i / fps, fps).save(tmp / f"o{i:05d}.png", compress_level=1)
+    # kol frame ~0.4-0.5 s (numpy, 1 core): nfr9o l frames 3la ga3 l cores (processes, machi fork d l bot)
+    k = max(1, min(os.cpu_count() or 1, 8))
+    procs = [subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--outro-part",
+                               str(W), str(H), repr(fps), str(tmp), str(i), str(k)],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True) for i in range(k)]
+    errs = [(pr.communicate()[1], pr.returncode) for pr in procs]
+    if any(rc for _, rc in errs):
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise RuntimeError(f"outro fchel: {next(e for e, rc in errs if rc).strip()[-400:]}")
     (tmp / "done").touch()
     shutil.rmtree(folder, ignore_errors=True)
     tmp.rename(folder)
     for old in sorted(OUTRO_CACHE.iterdir(), key=lambda p: p.stat().st_mtime)[:-4]:  # nkhlliw ghir 4
         shutil.rmtree(old, ignore_errors=True)
     return folder
+
+
+def _outro_part(W: int, H: int, fps: float, folder: Path, start: int, step: int) -> None:
+    """Frames start, start+step, … d l outro (process wa7d men outro_frames)."""
+    o = Outro(W, H)
+    for i in range(start, math.ceil(OUTRO_SECONDS * fps) + 1, step):
+        o.render(i / fps, fps).save(folder / f"o{i:05d}.png", compress_level=1)
 
 
 # ───────────────────────── ffmpeg ─────────────────────────
@@ -1699,8 +1721,10 @@ def thumbnail(video: Path, dst: Path, at: float = 1.0) -> Path:
 
 
 if __name__ == "__main__":  # tajriba: python montage.py in.mp4 out.mp4 "titre" [rkn]
-    import sys
     a = sys.argv[1:]
+    if a and a[0] == "--outro-part":  # dakhli (outro_frames)
+        _outro_part(int(a[1]), int(a[2]), float(a[3]), Path(a[4]), int(a[5]), int(a[6]))
+        raise SystemExit
     montage(Path(a[0]), Path(a[1]), a[2], a[3] if len(a) > 3 else None,
             progress=lambda x: print(f"\r{x:.0%}", end="", flush=True))
     print()
