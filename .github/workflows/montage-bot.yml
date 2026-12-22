@@ -90,6 +90,7 @@ jobs:
           MONTAGE_PRESET: ${{ vars.MONTAGE_PRESET || 'medium' }}
           MONTAGE_CRF: ${{ vars.MONTAGE_CRF || '17' }}
           TITLE_SECONDS: ${{ vars.TITLE_SECONDS || '4.2' }}
+          TRANSFER_PARALLEL: ${{ vars.TRANSFER_PARALLEL || '6' }}
 
       - name: Lanci run jay (24/24)
         # Ghir ila l bot khdem (machi ila setup t7rq) → bla loop d runs fashlin.

@@ -16,6 +16,7 @@ L logo kaybqa l video kamla.
 Qualité: f l a9al 1080x1920 (nefs l résolution ila l video 9:16 kbira), x264 CRF 17 preset medium, l son kaytnsakh kif howa.
 Videowat HDR (iPhone) kaytbddlo l SDR b tone-mapping bach l alwan ma ybhtouch.
 """
+import functools
 import itertools
 import json
 import math
@@ -26,7 +27,8 @@ import subprocess
 import sys
 import tempfile
 import threading
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
@@ -301,12 +303,27 @@ def _alpha(img: Image.Image, k: float) -> Image.Image:
 def _row_mask(size, spans) -> Image.Image:
     """Mask men saff wa7d: spans = [(left, right, 9owwa 0..1)], kayjm3o (max 1)."""
     w, h = size
-    row = Image.new("L", (w, 1), 0)
-    px = row.load()
-    for x in range(w):
-        v = sum(k for l, r, k in spans if l <= x < r)
-        px[x, 0] = int(255 * min(1.0, v))
-    return row.resize((w, h))
+    x = np.arange(w)
+    v = np.zeros(w)
+    for left, right, k in spans:
+        v += k * ((left <= x) & (x < right))
+    row = (255 * np.minimum(1.0, v)).astype(np.uint8)
+    return Image.fromarray(np.broadcast_to(row, (h, w)).copy())
+
+
+def _save_frames(render: Callable[[float], Image.Image], n: int, fps: float, folder: Path, prefix: str,
+                 hold: tuple[float, float] | None = None) -> int:
+    """n PNG (prefix%05d.png) d render(t), 3la ga3 l cores (Pillow kaytl9 l GIL). hold = (mn, 7tta): modda li fiha
+    walou ma kayt7errk: kanrsmo frame wa7da w lba9i hardlinks 3liha."""
+    def path(i: int) -> Path:
+        return folder / f"{prefix}{i:05d}.png"
+    still = [i for i in range(n) if hold and hold[0] <= i / fps < hold[1]]
+    skip = set(still[1:])
+    with ThreadPoolExecutor(os.cpu_count() or 1) as ex:
+        list(ex.map(lambda i: render(i / fps).save(path(i), compress_level=1), (i for i in range(n) if i not in skip)))
+    for i in still[1:]:
+        os.link(path(still[0]), path(i))
+    return n
 
 
 # Panel f 3 tbaqat (b7al l exemple): sbagha khfifa 3la l 3ard kaml, men ba3d tba9a
@@ -364,11 +381,12 @@ def render_frame(ov: Overlay, t: float) -> Image.Image:
     return out
 
 
+OVERLAY_IN = 0.45  # mor had l w9t l panel kamel (render_frame: akhir _prog d dkhla = 0.43)
+
+
 def render_overlay_frames(ov: Overlay, fps: float, folder: Path) -> int:
-    n = math.ceil(ov.length * fps) + 1
-    for i in range(n):
-        render_frame(ov, i / fps).save(folder / f"f{i:05d}.png", compress_level=1)
-    return n
+    return _save_frames(lambda t: render_frame(ov, t), math.ceil(ov.length * fps) + 1, fps, folder, "f",
+                        hold=(OVERLAY_IN, ov.t_out))
 
 
 def _back(x: float) -> float:
@@ -690,10 +708,8 @@ def logo_wide_at(lg: Image.Image, u: float) -> tuple[Image.Image, tuple | None]:
 
 def render_logo_frames(lg: Image.Image, fps: float, folder: Path) -> int:
     """PNG d l logo (dkhla + lam3a); l frame lakhra katb9a (overlay kay3awedha)."""
-    n = math.ceil(LOGO_END * fps) + 2
-    for i in range(n):
-        logo_at(lg, i / fps).save(folder / f"l{i:05d}.png", compress_level=1)
-    return n
+    _logo_parts(lg)  # cache 9bel threads
+    return _save_frames(lambda t: logo_at(lg, t), math.ceil(LOGO_END * fps) + 2, fps, folder, "l")
 
 
 def logo_image(W: int) -> tuple[Image.Image, int, int]:
@@ -900,15 +916,32 @@ HDR_CADRE_DY = 110           # 4:5 cadre: header mhbet b had l 9dar
 HDR_END = max(LOGO_END, 0.85)
 
 
-def render_header(fl: FrameLayers, t: float) -> Image.Image:
-    """Logo (pop + lam3a) w #rkn: l cadre kaytfta7 men l issar, «#» kaybrez, l ktaba katkchef men l imin."""
-    out = _layer()
+def _region(fl: FrameLayers, box: tuple[int, int, int, int]) -> FrameLayers:
+    """Nefs l tba9at (titre + header) m9to3in 3la box, b ihdathiyat dyalha: l animation katkhdem ghir f had l blasa
+    3iwad 1080x1920. fl.base ma katbddelch."""
+    x0, y0 = box[:2]
+    cut = lambda im: im.crop(box) if im is not None else None  # noqa: E731
+    logo = tag = None
+    if fl.logo:
+        lg, (lx, ly) = fl.logo
+        logo = (lg, (lx - x0, ly - y0))
+    if fl.tag:
+        b, sq, txt, (tx0, tx1), (sx0, sy0, sx1, sy1) = fl.tag
+        tag = (cut(b), cut(sq), cut(txt), (tx0 - x0, tx1 - x0), (sx0 - x0, sy0 - y0, sx1 - x0, sy1 - y0))
+    return replace(fl, block=cut(fl.block), label=cut(fl.label), chev=cut(fl.chev), logo=logo, tag=tag,
+                   lines=[(cut(ln), (a - x0, b - x0)) for ln, (a, b) in fl.lines])
+
+
+def render_header(fl: FrameLayers, t: float, size: tuple[int, int] = (FW, FH)) -> Image.Image:
+    """Logo (pop + lam3a) w #rkn: l cadre kaytfta7 men l issar, «#» kaybrez, l ktaba katkchef men l imin.
+    size: 7ajm d l canvas (fl m9tou3a b _region)."""
+    out = Image.new("RGBA", size, (0, 0, 0, 0))
     if fl.tag:
         box, sq, txt, (x0, x1), (sx0, sy0, sx1, sy1) = fl.tag
         k = _prog(t, 0.12, 0.42)
         if k > 0:
-            m = Image.new("L", (FW, FH), 0)
-            ImageDraw.Draw(m).rectangle((0, 0, round(x0 + (x1 - x0) * k), FH), fill=255)
+            m = Image.new("L", size, 0)
+            ImageDraw.Draw(m).rectangle((0, 0, round(x0 + (x1 - x0) * k), size[1]), fill=255)
             b = _alpha(box, min(1.0, k * 2)).copy()  # _alpha k>=1 kayrj3 nefs l image: ma nbddlouhach
             b.putalpha(ImageChops.multiply(b.getchannel("A"), m))
             out.alpha_composite(b)
@@ -931,10 +964,11 @@ def render_header(fl: FrameLayers, t: float) -> Image.Image:
 
 
 def render_header_frames(fl: FrameLayers, fps: float, folder: Path) -> int:
-    n = math.ceil(HDR_END * fps) + 2
-    for i in range(n):
-        render_header(fl, i / fps).crop((0, HDR_Y0 + fl.hdr_dy, FW, HDR_Y1 + fl.hdr_dy)).save(folder / f"h{i:05d}.png", compress_level=1)
-    return n
+    hd = _region(fl, (0, HDR_Y0 + fl.hdr_dy, FW, HDR_Y1 + fl.hdr_dy))
+    if hd.logo:
+        _logo_parts(hd.logo[0])  # cache 9bel threads
+    return _save_frames(lambda t: render_header(hd, t, (FW, HDR_Y1 - HDR_Y0)), math.ceil(HDR_END * fps) + 2, fps,
+                        folder, "h")
 
 
 def frame_overlay(box: tuple[int, int, int, int], title: str | None, category: str | None,
@@ -975,7 +1009,7 @@ def _wipe(lay: Image.Image, span: tuple[float, float], k: float) -> Image.Image:
     """Kaytkchef men l imin l l issar (RTL): k=0 walou, k=1 kamel."""
     left, right = span
     edge = right - (right - left) * k
-    m = _row_mask(lay.size, [(max(0, int(edge)), FW, 1.0)])
+    m = _row_mask(lay.size, [(max(0, int(edge)), lay.width, 1.0)])
     out = lay.copy()
     out.putalpha(ImageChops.multiply(lay.getchannel("A"), m))
     return out
@@ -984,7 +1018,7 @@ def _wipe(lay: Image.Image, span: tuple[float, float], k: float) -> Image.Image:
 def _shift(lay: Image.Image, dx: int) -> Image.Image:
     """Kaydfe3 l tba9a l imin b dx (dx >= 0)."""
     out = Image.new("RGBA", lay.size, (0, 0, 0, 0))
-    out.paste(lay.crop((0, 0, FW - dx, FH)), (dx, 0))
+    out.paste(lay.crop((0, 0, lay.width - dx, lay.height)), (dx, 0))
     return out
 
 
@@ -998,9 +1032,26 @@ def _unwipe(lay: Image.Image, span: tuple[float, float], k: float) -> Image.Imag
     return out
 
 
-def render_frame_title(fl: FrameLayers, t: float) -> Image.Image:
-    """Tba9at d titre f l w9t t (bla base), kolha f 1080x1920. fl.t_out: kolchi kaykhrej b animation."""
-    out = _layer()
+SHIFT_LABEL, SHIFT_CHEV = 40, 50   # ch7al kayji l label / flèches men l imin
+
+
+def title_box(fl: FrameLayers) -> tuple[int, int, int, int]:
+    """Blasa li kayt7errko fiha l3anasir d titre (l animation dakhla), b ar9am zawjiya w marge
+    (ffmpeg kay7seb chroma d 7afa b l pixels li 7daha: bla marge loun d l 7afa kaytbddel)."""
+    m = 8
+    x0, y0, x1, y1 = FW, FH, 0, 0
+    for lay, dx in ((fl.block, 0), (fl.label, SHIFT_LABEL), (fl.chev, SHIFT_CHEV), *((ln, 0) for ln, _ in fl.lines)):
+        bb = lay.getbbox() if lay is not None else None
+        if bb:
+            x0, y0, x1, y1 = min(x0, bb[0]), min(y0, bb[1]), max(x1, bb[2] + dx), max(y1, bb[3])
+    return (max(0, x0 // 2 * 2 - m), max(0, y0 // 2 * 2 - m),
+            min(FW, (x1 + 1) // 2 * 2 + m), min(FH, (y1 + 1) // 2 * 2 + m))
+
+
+def render_frame_title(fl: FrameLayers, t: float, size: tuple[int, int] = (FW, FH)) -> Image.Image:
+    """Tba9at d titre f l w9t t (bla base). fl.t_out: kolchi kaykhrej b animation. size: 7ajm d l canvas
+    (fl m9tou3a b _region)."""
+    out = Image.new("RGBA", size, (0, 0, 0, 0))
     a = FRAME_ANIM_START
     to = fl.t_out
     n = len(fl.lines)
@@ -1012,15 +1063,15 @@ def render_frame_title(fl: FrameLayers, t: float) -> Image.Image:
         k = _prog(t, a, a + 0.30)
         ko = gone(o_lines, FRAME_BLOCK_OUT)
         if k > 0 and ko < 1:
-            blk = _wipe(fl.block, (0, FW), k)
-            out.alpha_composite(_unwipe(blk, (0, FW), ko) if ko > 0 else blk)
+            blk = _wipe(fl.block, (0, size[0]), k)
+            out.alpha_composite(_unwipe(blk, (0, size[0]), ko) if ko > 0 else blk)
         k = _prog(t, a + 0.20, a + 0.38) * (1 - gone(to, 0.25))
         if k > 0:
-            out.alpha_composite(_alpha(_shift(fl.label, round(40 * (1 - k))), k))
+            out.alpha_composite(_alpha(_shift(fl.label, round(SHIFT_LABEL * (1 - k))), k))
     if fl.chev is not None:  # flèches: fade + jaya men l imin
         k = _prog(t, a, a + 0.30) * (1 - gone(to, 0.25))
         if k > 0:
-            out.alpha_composite(_alpha(_shift(fl.chev, round(50 * (1 - k))), k))
+            out.alpha_composite(_alpha(_shift(fl.chev, round(SHIFT_CHEV * (1 - k))), k))
     for i, (lay, span) in enumerate(fl.lines):
         s0 = FRAME_LINE_DELAY + i * FRAME_LINE_STEP
         k = _prog(t, s0, s0 + FRAME_LINE_DUR)
@@ -1038,16 +1089,19 @@ def render_frame_title(fl: FrameLayers, t: float) -> Image.Image:
     return out
 
 
-def render_frame_title_frames(fl: FrameLayers, fps: float, folder: Path) -> int:
-    """PNG d l animation (crop men fl.top 7tta l t7t); l frame lakhra katb9a (eof_action=repeat)."""
-    n = math.ceil(frame_anim_end(fl) * fps) + 1
-    for i in range(n):
-        render_frame_title(fl, i / fps).crop((0, fl.top, FW, FH)).save(folder / f"t{i:05d}.png", compress_level=1)
-    return n
+def render_frame_title_frames(fl: FrameLayers, fps: float, folder: Path) -> tuple[int, int]:
+    """PNG d l animation, ghir l blasa d titre (title_box); l frame lakhra katb9a (eof_action=repeat).
+    Kayrje3 (x, y) fin kayt7ett l overlay."""
+    x0, y0, x1, y1 = title_box(fl)
+    part, size = _region(fl, (x0, y0, x1, y1)), (x1 - x0, y1 - y0)
+    t_in = FRAME_LINE_DELAY + (len(fl.lines) - 1) * FRAME_LINE_STEP + FRAME_LINE_DUR + 0.02  # dkhla salat
+    _save_frames(lambda t: render_frame_title(part, t, size), math.ceil(frame_anim_end(fl) * fps) + 1, fps, folder,
+                 "t", hold=(t_in, fl.t_out) if fl.t_out is not None else None)
+    return x0, y0
 
 
-def build_filter_framed(p: Probe, box: tuple[int, int, int, int], anim_y: int | None = None) -> str:
-    """anim_y: l animation d titre (input 2, PNG) f had l y; None: frame tabta (input 1) bo7dha."""
+def build_filter_framed(p: Probe, box: tuple[int, int, int, int], anim: tuple[int, int] | None = None) -> str:
+    """anim: (x, y) d l animation d titre (input 2, PNG); None: frame tabta (input 1) bo7dha."""
     vx, vy, vw, vh = box
     chain = []
     if p.hdr and tonemap_available():
@@ -1058,16 +1112,16 @@ def build_filter_framed(p: Probe, box: tuple[int, int, int, int], anim_y: int | 
     if (vw, vh) == (FW, FH):  # full: l video 3amra l cadre (crop f l wst ila machi 9:16 bdbt)
         g = (f"[0:v]{pre},scale={FW}:{FH}:force_original_aspect_ratio=increase:flags=lanczos,"
              f"crop={FW}:{FH},setsar=1[base];")
-        return g + (f"[base][1:v]overlay=0:0[fr];[fr][2:v]overlay=0:{anim_y}:eof_action=repeat,format=yuv420p[v]"
-                    if anim_y is not None else "[base][1:v]overlay=0:0,format=yuv420p[v]")
+        return g + (f"[base][1:v]overlay=0:0[fr];[fr][2:v]overlay={anim[0]}:{anim[1]}:eof_action=repeat,format=yuv420p[v]"
+                    if anim is not None else "[base][1:v]overlay=0:0,format=yuv420p[v]")
     # fond: nefs l video sghira, mdbbla, mkebbra (asra3 mn blur 3la 1080x1920)
     return (f"[0:v]{pre},split[a][b];"
             f"[a]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,boxblur=12:3,"
             f"scale={FW}:{FH}:flags=bicubic,setsar=1[bg];"
             f"[b]scale={vw}:{vh}:flags=lanczos,setsar=1[fg];"
             f"[bg][fg]overlay={vx}:{vy}[base];"
-            + (f"[base][1:v]overlay=0:0[fr];[fr][2:v]overlay=0:{anim_y}:eof_action=repeat,format=yuv420p[v]"
-               if anim_y is not None else "[base][1:v]overlay=0:0,format=yuv420p[v]"))
+            + (f"[base][1:v]overlay=0:0[fr];[fr][2:v]overlay={anim[0]}:{anim[1]}:eof_action=repeat,format=yuv420p[v]"
+               if anim is not None else "[base][1:v]overlay=0:0,format=yuv420p[v]"))
 
 
 # ───────────────────────── source (platform + page / متداول) ─────────────────────────
@@ -1176,10 +1230,8 @@ def _source_frame(st: SourceTab, t: float) -> Image.Image:
 
 def render_source_frames(st: SourceTab, fps: float, folder: Path) -> int:
     """PNG d source 7tta tsali l khrja; l frame lakhra khawya (eof_action=repeat)."""
-    n = math.ceil((st.t_out + SRC_BACK + SRC_SHRINK) * fps) + 2
-    for i in range(n):
-        _source_frame(st, i / fps).save(folder / f"s{i:05d}.png", compress_level=1)
-    return n
+    return _save_frames(lambda t: _source_frame(st, t), math.ceil((st.t_out + SRC_BACK + SRC_SHRINK) * fps) + 2, fps,
+                        folder, "s", hold=(SRC_START + SRC_GROW + SRC_SWEEP + 0.02, st.t_out))
 
 
 # ───────────────────────── outro (end card) ─────────────────────────
@@ -1513,8 +1565,22 @@ def _outro_key(W: int, H: int, fps: float) -> str:
     return f"{W}x{H}_{fps:.3f}_{h.hexdigest()[:10]}"
 
 
+OUTRO_FPS = (24.0, 25.0, 30.0, 50.0, 60.0)
+
+
+def outro_fps(fps: float) -> float:
+    """29.97, 59.94 w VFR d telephone (30.02, 29.8…) → fps standard l 9rib (±2%): nefs l frames f l cache, 3iwad
+    ma ntrsmo outro jdid l kol video. L frames kaytl3bo b fps d l video (far9 a9sa 0.07 s f l outro kaml)."""
+    near = min(OUTRO_FPS, key=lambda f: abs(f - fps))
+    return near if abs(near - fps) <= near * 0.02 else fps
+
+
 def outro_frames(W: int, H: int, fps: float) -> Path:
     """Dossier fih o%05d.png d l outro (cache f /tmp: kaytrsem ghir mra l kol (W, H, fps, code))."""
+    fps = outro_fps(fps)
+    folder = OUTRO_CACHE / _outro_key(W, H, fps)
+    if (folder / "done").exists():  # wajed: ma ntsennawch warm-up d fps akhor
+        return folder
     with _OUTRO_LOCK:  # warm-up d l bot w montage f nefs l w9t: ma nrsmouch / nms7ouch nefs l dossier
         return _outro_frames(W, H, fps)
 
@@ -1570,6 +1636,7 @@ def out_size(p: Probe, frame: bool | None = None) -> tuple[int, int, bool]:
     return MIN_W, MIN_W * 16 // 9, native
 
 
+@functools.lru_cache(maxsize=1)
 def tonemap_available() -> bool:
     out = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True).stdout
     return " zscale " in out and " tonemap " in out
@@ -1626,12 +1693,14 @@ def montage(src: Path, dst: Path, title: str, category: str | None = None,
             fl = frame_layers(box, title or None, category, full)
             if full and fl.lines:  # titre fo9 l video: kaykhrej b animation b7al version zoom
                 fl.t_out = title_out(p.duration)
-            fl.base.save(work / "frame.png")
+            # tba9a tabta: 7tta l akhir satr fih chi 7aja (full: ghir dégradé d l header), 3iwad blend 3la 1080x1920
+            fl.base.crop((0, 0, FW, min(FH, (fl.base.getbbox()[3] + 1) // 2 * 2))).save(work / "frame.png")
             inputs = ["-i", str(work / "frame.png")]  # tswira wa7da l video kamla
+            at = None
             if fl.lines:  # titre b animation (dkhla), l frame lakhra katb9a
-                render_frame_title_frames(fl, p.fps, work)
+                at = render_frame_title_frames(fl, p.fps, work)
                 inputs += ["-framerate", f"{p.fps:.5f}", "-i", str(work / "t%05d.png")]
-            graph = build_filter_framed(p, box, fl.top if fl.lines else None)
+            graph = build_filter_framed(p, box, at)
             render_header_frames(fl, p.fps, work)  # logo + #rkn b animation
             graph = _add_overlay(graph, inputs, work / "h%05d.png", p.fps, 0, HDR_Y0 + fl.hdr_dy)
         else:
@@ -1676,21 +1745,24 @@ def montage(src: Path, dst: Path, title: str, category: str | None = None,
         elif p.audio:
             cmd += ["-c:a", "aac", "-b:a", "256k"]
         cmd += ["-movflags", "+faststart", str(dst)]
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        try:
-            for line in proc.stdout:
-                if progress and line.startswith("out_time_us=") and p.duration:
-                    try:
-                        progress(min(1.0, int(line.split("=")[1]) / 1e6 / p.duration))
-                    except ValueError:
-                        pass
-        except BaseException:  # progress kaytl9 exception (b7al /cancel): nwe99fo ffmpeg
-            proc.kill()
-            proc.wait()
-            raise
-        err = proc.stderr.read()
-        if proc.wait() != 0:
-            raise RuntimeError(f"ffmpeg fchel: {err.strip()[-400:]}")
+        total = p.duration + (OUTRO_SECONDS if outro else 0)
+        # stderr f fichier, machi PIPE: video khasra ktar mn 64 KB d errors → l pipe kay3mer w ffmpeg kaywe99ef l l abad
+        with open(work / "ffmpeg.log", "w+", encoding="utf-8", errors="replace") as log:
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=log, text=True)
+            try:
+                for line in proc.stdout:
+                    if progress and line.startswith("out_time_us=") and total:
+                        try:
+                            progress(min(1.0, int(line.split("=")[1]) / 1e6 / total))
+                        except ValueError:
+                            pass
+            except BaseException:  # progress kaytl9 exception (b7al /cancel): nwe99fo ffmpeg
+                proc.kill()
+                proc.wait()
+                raise
+            if proc.wait() != 0:
+                log.seek(0)
+                raise RuntimeError(f"ffmpeg fchel: {log.read().strip()[-400:]}")
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return p

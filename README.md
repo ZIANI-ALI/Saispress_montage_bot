@@ -87,6 +87,7 @@ Bach t3ref ID dyal chi wa7ed: ysifet message l @userinfobot.
 | `MONTAGE_CRF` | `17` | qualité (a9el = a7san w fichier kber) |
 | `MONTAGE_PRESET` | `medium` | `slow` = ~35% abta2, ~4% sghar f l 7ajm |
 | `RUN_MINUTES` | `330` | 3omr kol run |
+| `TRANSFER_PARALLEL` | `6` | morceaux d Telegram f nefs l w9t (tanzil / irsal); `1` = wa7d b wa7d |
 
 ## Kifach khddam
 - `bot.py`:
