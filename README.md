@@ -50,10 +50,6 @@ Instagram / YouTube / X ymken ytlbo login men serveurs d GitHub: zid Secret `YTD
 - **Animation d l logo (~1.4 s, f ga3 l versions):** l 7rf kaytktb men l imin l l issar (7afa mayla rtba b daw dahbi)
   m3a zoom kayrtta7 (1.12 → 1), mn ba3d mrab3at PRESS kaytl3o wa7d b wa7d (pop), w f l akhir lam3a r9i9a 3la l 7rf.
   F frame: l cadre d `#rkn` kaytfta7 men l issar, «#» kaybrez, w l ktaba katkchef.
-- **Outro (dima, ~3.4 s, f ga3 l versions):** l video kat7bes f akhir frame, bandat mayliin (dahbi, navy, fond) b motion blur
-  kaygttiwha men l imin; logo jdid (`assets/logo_wide.png`): l khatt ta7ti kaytktb b 7afa dahbiya + streak, snan kaytl3o,
-  n9at, PRESS, lam3a; mn ba3d khatt dahbi, «تابعونا لكل جديد», pill `saispress.com` w icons f dwayr. Fond navy b daw, camera
-  push-in w grain (`OUTRO_GRAIN`, 0 = bla). L son kaytfada f akhir l video (bla son f l outro). `OUTRO_SITE` bach tbddel l site.
 - **Titre f frame:** 16:9: shadow sghir mora l ktaba. 9:16 / 4:5 (titre fo9 l video): strock navy r9i9 (`TITLE_STROKE`), yban 7tta 3la fond byed.
 - **Titre:** panel navy + khatt gold + pill d l rkn.
   - Dkhla ~0.45s: panel f 3 tba9at kaymsa7o men l issar l l imin, l titre kayban m3a tba9a lkhra.

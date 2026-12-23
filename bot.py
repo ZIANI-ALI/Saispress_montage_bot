@@ -58,7 +58,7 @@ HELP = (
     "Ila khtariti titre w ma ktebtich caption, ghansowlek 3la l 3onwan.\n"
     "Mn ba3d kaysowlek 3la <b>source</b>: platform (X, Instagram…) w smiyt l page wla «متداول», "
     "wla «🔥 متداول» direct bla platform "
-    "(katban sghira f jnab l video). L <b>outro</b> katzad dima f l akhir.\n"
+    "(katban sghira f jnab l video).\n"
     "Mn ba3d l montage: «✏️ Bddel titre» w «🔁» (ghir logo ⇄ logo + titre) bla ma t3awed tsifet l video.\n"
     "Video 9:16 / 4:5: katji ghir version frame; «📱 Version 9dima» ila bghiti l version zoom (w «🖼 Version frame» bach trje3).\n"
     "🔗 <b>Link</b>: sifet ghir link d l video (Instagram, TikTok, X, Facebook, YouTube…): "
@@ -84,7 +84,6 @@ class Job:
     cancelled: bool = False
     source: tuple[str, str] | None = None  # (platform, smiyt l page wla «متداول»)
     source_asked: bool = False
-    outro: bool = True          # outro dima
     zoom: bool = False          # 9:16 / 4:5: True = version 9dima (zoom + panel), b l bouton «📱 Version 9dima»
     url: str | None = None      # video jat b link (yt-dlp)
     cat_mode: str | None = None  # links: "a" auto (rkn d Gemini) / "u" عاجل; None: mazal ma khtarch
@@ -233,7 +232,7 @@ def cat_mode_buttons(job: Job) -> list:
 
 
 async def proceed(job: Job) -> None:
-    """Mor ikhtiyar titre: links → rkn (auto / عاجل), mn ba3d source, mn ba3d l queue (l outro dima)."""
+    """Mor ikhtiyar titre: links → rkn (auto / عاجل), mn ba3d source, mn ba3d l queue."""
     if job.url and job.cat_mode is None:
         await say(job.chat_id, CAT_CHOICE, reply_to=job.msg_id, buttons=cat_mode_buttons(job))
     elif not job.source_asked:
@@ -436,9 +435,6 @@ async def on_callback(cb: dict) -> None:
         await api("editMessageText", chat_id=chat_id, message_id=cb["message"]["message_id"], parse_mode="HTML",
                   text=f"📹 Source: <b>{esc(job.source[0])} | {TRENDING}</b>")
         await proceed(job)
-        return
-    if data[:3] in ("oy:", "on:"):  # boutons 9dam d l outro (daba dima)
-        await api("answerCallbackQuery", callback_query_id=cb["id"], text="L outro daba dima.")
         return
     if data[:3] in ("fc:", "fb:"):  # 4:5: crop wla cadre (mor tanzil)
         job = jobs.get(data[3:])
@@ -854,8 +850,7 @@ async def process(client: TelegramClient, job: Job) -> None:
 
         t1 = time.time()
         p = await asyncio.to_thread(montage.montage, job.src, out, job.title, job.category, prog,
-                                    bool(job.with_title), frame, job.fill is not False, job.source,
-                                    job.outro)
+                                    bool(job.with_title), frame, job.fill is not False, job.source)
         t_mt += time.time() - t1
 
         await edit(job.chat_id, status, f"⬆️ Kansifet l video{tag}…")
@@ -889,17 +884,6 @@ async def process(client: TelegramClient, job: Job) -> None:
 
 
 _chats: dict[int, object] = {}
-
-
-async def warm_outro() -> None:
-    """Outro 1080×1920 f 30 fps (l ktar), mn ba3d 60 w 25, kaytrsem f bdya d l run, bach l montage ma yt3tlch."""
-    try:
-        for fps in (30.0, 60.0, 25.0):
-            t = time.time()
-            await asyncio.to_thread(montage.outro_frames, montage.FW, montage.FH, fps)
-            log.info("[outro] %.0f fps wajed (%.0fs)", fps, time.time() - t)
-    except Exception as e:  # ma kayw99efch l bot: l montage ghayrsmo ila 7tajo
-        log.warning("[outro] warm-up fchel: %s", e)
 
 
 async def msg_chat(client: TelegramClient, job: Job):
@@ -953,14 +937,12 @@ async def main() -> None:
     log.info("[start] @%s · %d user · %.0f d9i9a", me["username"] if me else "?", len(ALLOWED),
              (deadline - time.time()) / 60)
     w = asyncio.create_task(worker(client))
-    warm = asyncio.create_task(warm_outro())
     try:
         await poll(deadline)
         # ma kanstqblouch jdid; kansaliw l queue
         await queue.join()
     finally:
         w.cancel()
-        warm.cancel()
         await client.disconnect()
         await http.aclose()
     log.info("[stop] %d job f had run", len(jobs))
